@@ -1,0 +1,1 @@
+CREATE POLICY "Anyone can update chunks" ON public.document_chunks FOR UPDATE TO public USING (true) WITH CHECK (true);
