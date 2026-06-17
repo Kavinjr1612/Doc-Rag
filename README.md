@@ -225,6 +225,6 @@ This project is licensed under the **MIT License** — see the [LICENSE](LICENSE
 
 <div align="center">
 
-Made with ❤️ using React, TypeScript & open-source AI
+Made using React, TypeScript & open-source AI
 
 </div>
