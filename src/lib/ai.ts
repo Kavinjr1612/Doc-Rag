@@ -76,26 +76,39 @@ function buildOllamaNetworkError(host: string, err: unknown): Error {
   return new Error(`Failed to reach Ollama at ${host}. Ensure Ollama is running with OLLAMA_ORIGINS="*" and ngrok is started with: ngrok http 11434 --host-header="localhost:11434". (${baseDetail})`);
 }
 
-async function fetchOllamaWithNgrokFallback(url: string, host: string, body: string): Promise<Response> {
-  if (host.includes("ngrok")) {
+async function fetchOllamaWithNgrokFallback(
+  url: string,
+  host: string,
+  body: string,
+  timeoutMs = 90000
+): Promise<Response> {
+  const fetchWithTimeout = async (headers: Record<string, string>) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       return await fetch(url, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "ngrok-skip-browser-warning": "true",
-        },
+        headers,
         body,
+        signal: controller.signal,
       });
-    } catch {
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  if (host.includes("ngrok")) {
+    try {
+      return await fetchWithTimeout({
+        "Content-Type": "application/json",
+        "ngrok-skip-browser-warning": "true",
+      });
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") throw err;
       // Fallback without custom header if Ollama's CORS preflight rejects ngrok-skip-browser-warning
     }
   }
-  return fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body,
-  });
+  return fetchWithTimeout({ "Content-Type": "application/json" });
 }
 
 async function ensureOllamaHttpOk(res: Response, host: string, ollamaModel: string): Promise<void> {
@@ -229,9 +242,18 @@ export async function generateAnswer(
         res = await fetchOllamaWithNgrokFallback(
           `${host}/api/generate`,
           host,
-          JSON.stringify({ model: ollamaModel, prompt, stream: false })
+          JSON.stringify({
+            model: ollamaModel,
+            prompt,
+            stream: false,
+            options: { temperature, num_ctx: 4096, num_predict: 1024 },
+          }),
+          120000
         );
       } catch (e: unknown) {
+        if (e instanceof Error && e.name === "AbortError") {
+          throw new Error(`Ollama (${ollamaModel}) timed out after 120s. Mistral on CPU can be slow for large prompts—try a smaller model (e.g. llama3) or wait for other requests to finish.`);
+        }
         throw buildOllamaNetworkError(host, e);
       }
 
@@ -303,9 +325,18 @@ export async function* generateAnswerStream(
       response = await fetchOllamaWithNgrokFallback(
         `${host}/api/generate`,
         host,
-        JSON.stringify({ model: ollamaModel, prompt, stream: true })
+        JSON.stringify({
+          model: ollamaModel,
+          prompt: prompt,
+          stream: true,
+          options: { temperature, num_ctx: 4096, num_predict: 1024 },
+        }),
+        60000
       );
     } catch (e: unknown) {
+      if (e instanceof Error && e.name === "AbortError") {
+        throw new Error(`Timed out waiting for Ollama (${ollamaModel}) to start streaming at ${host}. Ensure Ollama isn't busy with another queued request.`);
+      }
       throw buildOllamaNetworkError(host, e);
     }
 

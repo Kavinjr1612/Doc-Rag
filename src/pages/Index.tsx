@@ -433,11 +433,12 @@ const Index = () => {
             const activeArray = Array.from(new Set(activeDocIds).add(doc.id));
             const passages = getRepresentativePassages(activeArray, 8);
             if (passages.length > 0) {
-              const result = await generateAnswer(
-                buildSummaryPrompt(passages.join("\n\n---\n\n"), settings.answerLength as AnswerLength, activeCategory),
-                settings.model, settings.temperature
-              );
-              setSummary(result);
+              const summaryPrompt = buildSummaryPrompt(passages.join("\n\n---\n\n"), settings.answerLength as AnswerLength, activeCategory);
+              let streamedSummary = "";
+              for await (const chunk of generateAnswerStream(summaryPrompt, settings.model, settings.temperature)) {
+                streamedSummary += chunk;
+                setSummary(stripEmojis(streamedSummary));
+              }
               toast.success("Summary generated automatically");
             }
           } catch (err: any) {
@@ -652,14 +653,12 @@ const Index = () => {
         setIsSummarizing(false);
         return; 
       }
-      const result = await generateAnswer(
-        buildSummaryPrompt(passages.join("\n\n---\n\n"), settings.answerLength as AnswerLength, originatingCategory),
-        settings.model,
-        settings.temperature
-      );
-      
-      if (originatingCategory === activeCategoryRef.current) {
-        setSummary(stripEmojis(result));
+      const summaryPrompt = buildSummaryPrompt(passages.join("\n\n---\n\n"), settings.answerLength as AnswerLength, originatingCategory);
+      let fullSummary = "";
+      for await (const chunk of generateAnswerStream(summaryPrompt, settings.model, settings.temperature)) {
+        if (originatingCategory !== activeCategoryRef.current) break;
+        fullSummary += chunk;
+        setSummary(stripEmojis(fullSummary));
       }
     } catch (err: any) {
       if (originatingCategory === activeCategoryRef.current) {

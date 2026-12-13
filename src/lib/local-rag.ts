@@ -338,17 +338,62 @@ export interface SearchResult {
   page?: number;
 }
 
+function keywordSearchFallback(
+  query: string,
+  allChunks: (LocalChunk & { document_filename: string; document_id: string })[],
+  topK: number
+): SearchResult[] {
+  const terms = query
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length > 2);
+
+  const scored = allChunks.map((chunk) => {
+    const lower = chunk.content.toLowerCase();
+    let hits = 0;
+    for (const term of terms) {
+      if (lower.includes(term)) hits++;
+    }
+    const similarity = terms.length > 0 ? hits / terms.length : 0.1;
+    return {
+      id: chunk.id,
+      content: chunk.content,
+      chunk_index: chunk.chunk_index,
+      similarity,
+      document_filename: chunk.document_filename,
+      document_id: chunk.document_id,
+      page: chunk.page,
+    };
+  });
+
+  return scored.sort((a, b) => b.similarity - a.similarity).slice(0, topK);
+}
+
 export async function searchChunks(
   query: string,
   topK = 3,
   threshold = 0.3,
   filterDocIds?: string[]
 ): Promise<SearchResult[]> {
-  const queryEmbedding = await generateEmbedding(query);
   let allChunks = getReadyChunks();
 
   if (filterDocIds && filterDocIds.length > 0) {
     allChunks = allChunks.filter((c) => filterDocIds.includes(c.document_id));
+  }
+
+  if (allChunks.length === 0) return [];
+
+  let queryEmbedding: number[];
+  try {
+    queryEmbedding = await Promise.race([
+      generateEmbedding(query),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Embedding timed out")), 15000)
+      ),
+    ]);
+  } catch (err) {
+    console.warn("Embedding search failed/timed out, using keyword fallback:", err);
+    return keywordSearchFallback(query, allChunks, topK);
   }
 
   const scored = allChunks.map((chunk) => ({
