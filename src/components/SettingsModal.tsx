@@ -26,10 +26,13 @@ export const CLOUD_MODELS = [
 ];
 
 export const OLLAMA_MODELS = [
-  { id: "ollama-llama3",  label: "Llama 3",    pull: "llama3"  },
-  { id: "ollama-mistral", label: "Mistral 7B", pull: "mistral" },
-  { id: "ollama-qwen2.5", label: "Qwen 2.5",   pull: "qwen2.5" },
-  { id: "ollama-gemma2",  label: "Gemma 2",    pull: "gemma2"  },
+  { id: "ollama-llama3.2",   label: "Llama 3.2 (3B)",  pull: "llama3.2"   },
+  { id: "ollama-qwen2.5:3b", label: "Qwen 2.5 (3B)",   pull: "qwen2.5:3b" },
+  { id: "ollama-gemma2:2b",  label: "Gemma 2 (2B)",    pull: "gemma2:2b"  },
+  { id: "ollama-mistral",    label: "Mistral 7B",      pull: "mistral"    },
+  { id: "ollama-llama3",     label: "Llama 3 (8B)",    pull: "llama3"     },
+  { id: "ollama-qwen2.5",    label: "Qwen 2.5 (7B)",   pull: "qwen2.5"    },
+  { id: "ollama-gemma2",     label: "Gemma 2 (9B)",    pull: "gemma2"     },
 ];
 
 // OLLAMA_STEPS removed in favor of full-page OllamaSetupPage

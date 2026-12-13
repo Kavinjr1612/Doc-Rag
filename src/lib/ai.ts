@@ -76,6 +76,8 @@ function buildOllamaNetworkError(host: string, err: unknown): Error {
   return new Error(`Failed to reach Ollama at ${host}. Ensure Ollama is running with OLLAMA_ORIGINS="*" and ngrok is started with: ngrok http 11434 --host-header="localhost:11434". (${baseDetail})`);
 }
 
+const _ngrokSkipHeaderFailedHosts = new Set<string>();
+
 async function fetchOllamaWithNgrokFallback(
   url: string,
   host: string,
@@ -97,7 +99,7 @@ async function fetchOllamaWithNgrokFallback(
     }
   };
 
-  if (host.includes("ngrok")) {
+  if (host.includes("ngrok") && !_ngrokSkipHeaderFailedHosts.has(host)) {
     try {
       return await fetchWithTimeout({
         "Content-Type": "application/json",
@@ -105,6 +107,7 @@ async function fetchOllamaWithNgrokFallback(
       });
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "AbortError") throw err;
+      _ngrokSkipHeaderFailedHosts.add(host);
       // Fallback without custom header if Ollama's CORS preflight rejects ngrok-skip-browser-warning
     }
   }
@@ -246,7 +249,8 @@ export async function generateAnswer(
             model: ollamaModel,
             prompt,
             stream: false,
-            options: { temperature, num_ctx: 4096, num_predict: 1024 },
+            keep_alive: "15m",
+            options: { temperature, num_ctx: 2048, num_predict: 768 },
           }),
           120000
         );
@@ -329,7 +333,8 @@ export async function* generateAnswerStream(
           model: ollamaModel,
           prompt: prompt,
           stream: true,
-          options: { temperature, num_ctx: 4096, num_predict: 1024 },
+          keep_alive: "15m",
+          options: { temperature, num_ctx: 2048, num_predict: 768 },
         }),
         60000
       );
@@ -515,7 +520,7 @@ export function buildRAGPrompt(
   let historyBlock = "";
   if (history && history.length > 0) {
     historyBlock = "Previous conversation context:\n";
-    history.slice(-4).forEach(msg => {
+    history.slice(-2).forEach(msg => {
       let content = msg.content;
 
       // Aggressively strip Recharts JSON blocks to save thousands of tokens
@@ -530,8 +535,8 @@ export function buildRAGPrompt(
       });
 
       // Aggressively clamp standard text to 600 chars per message
-      if (content.length > 1500) {
-        content = content.substring(0, 1500) + "... [Truncated]";
+      if (content.length > 600) {
+        content = content.substring(0, 600) + "... [Truncated]";
       }
       historyBlock += `${msg.role.toUpperCase()}: ${content}\n\n`;
     });

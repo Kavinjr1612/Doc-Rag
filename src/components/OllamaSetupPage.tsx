@@ -66,10 +66,11 @@ const STEPS = [
     title: "8. Download AI Brain [PowerShell]",
     desc: "Open a NEW PowerShell and download ONE AI brain (click a box below):",
     models: [
-      { name: "Llama 3 (Fastest)", code: "ollama pull llama3" },
-      { name: "Mistral (Accurate)", code: "ollama pull mistral" },
-      { name: "Qwen 2.5 (Smart)", code: "ollama pull qwen2.5" },
-      { name: "Gemma 2 (Balanced)", code: "ollama pull gemma2" }
+      { name: "Llama 3.2 3B (Fastest on CPU)", code: "ollama pull llama3.2" },
+      { name: "Qwen 2.5 3B (Fast & Smart)", code: "ollama pull qwen2.5:3b" },
+      { name: "Gemma 2 2B (Ultra Light)", code: "ollama pull gemma2:2b" },
+      { name: "Mistral 7B (Accurate, heavier)", code: "ollama pull mistral" },
+      { name: "Llama 3 8B (Balanced, heavier)", code: "ollama pull llama3" }
     ],
     tip: "You only need one. Wait for it to reach 100%!"
   },
@@ -144,7 +145,7 @@ export function OllamaSetupPage({ onClose, onConnected }: OllamaSetupPageProps) 
       setOllamaHost(cleanHost);
       setHostInput(cleanHost);
 
-      const knownIds = ["mistral", "llama3", "qwen2.5", "gemma2"];
+      const knownIds = ["llama3.2", "qwen2.5:3b", "gemma2:2b", "mistral", "llama3", "qwen2.5", "gemma2"];
       const installedNames: string[] = data.models.map((m: any) => String(m.name || ""));
       const matchedBase = knownIds.find((id) => installedNames.some((n) => n === id || n.startsWith(`${id}:`)));
       const detectedModelId = matchedBase ? `ollama-${matchedBase}` : undefined;

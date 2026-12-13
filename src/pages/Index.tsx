@@ -518,12 +518,14 @@ const Index = () => {
     const originatingCategory = activeCategory;
 
     try {
+      const isOllama = settings.model.startsWith("ollama-");
       const activeArray = validActiveIds.length > 0 ? validActiveIds : undefined;
-      const effectiveTopK = originatingCategory === "data" ? 20 : settings.topK;
+      const baseTopK = originatingCategory === "data" ? (isOllama ? 8 : 20) : settings.topK;
+      const effectiveTopK = isOllama ? Math.min(baseTopK, 3) : baseTopK;
       let matchedChunks = await searchChunks(q, effectiveTopK, settings.threshold, activeArray);
       
       if (matchedChunks.length === 0) {
-        matchedChunks = await searchChunks(q, settings.topK, -1, activeArray);
+        matchedChunks = await searchChunks(q, effectiveTopK, -1, activeArray);
       }
 
       if (originatingCategory !== activeCategoryRef.current) {
@@ -578,36 +580,45 @@ const Index = () => {
         { role: "assistant", content: cleanAnswer },
       ]);
 
-      setQueryStage("follow-up");
-      try {
-        const followUpRaw = await generateAnswer(
-          buildFollowUpPrompt(context, q, fullAnswer),
-          settings.model,
-          settings.temperature
-        );
-        
-        if (originatingCategory !== activeCategoryRef.current) return;
-        
-        const questions = followUpRaw
-          .split("\n")
-          .map((l) => l.replace(/^\d+[.)]\s*/, "").replace(/^[-*•]\s*/, "").trim())
-          .filter((l) => l.length > 6 && (l.endsWith("?") || l.length < 100))
-          .slice(0, 3);
-        
-        if (questions.length > 0) {
-          setFollowUpQuestions(questions);
-        } else {
-          const fallbacks = CATEGORY_SUGGESTIONS[originatingCategory].slice(0, 3);
-          setFollowUpQuestions(fallbacks);
-        }
-      } catch (err) {
-        console.error("Follow-up generation failed:", err);
-        const fallbacks = CATEGORY_SUGGESTIONS[originatingCategory].slice(0, 3);
-        setFollowUpQuestions(fallbacks);
-      } finally {
+      if (settings.model.startsWith("ollama-")) {
+        // Avoid queuing a second slow Ollama call after streaming the answer
+        setFollowUpQuestions(CATEGORY_SUGGESTIONS[originatingCategory].slice(0, 3));
         if (originatingCategory === activeCategoryRef.current) {
           setQueryStage(null);
           setIsQuerying(false);
+        }
+      } else {
+        setQueryStage("follow-up");
+        try {
+          const followUpRaw = await generateAnswer(
+            buildFollowUpPrompt(context, q, fullAnswer),
+            settings.model,
+            settings.temperature
+          );
+          
+          if (originatingCategory !== activeCategoryRef.current) return;
+          
+          const questions = followUpRaw
+            .split("\n")
+            .map((l) => l.replace(/^\d+[.)]\s*/, "").replace(/^[-*•]\s*/, "").trim())
+            .filter((l) => l.length > 6 && (l.endsWith("?") || l.length < 100))
+            .slice(0, 3);
+          
+          if (questions.length > 0) {
+            setFollowUpQuestions(questions);
+          } else {
+            const fallbacks = CATEGORY_SUGGESTIONS[originatingCategory].slice(0, 3);
+            setFollowUpQuestions(fallbacks);
+          }
+        } catch (err) {
+          console.error("Follow-up generation failed:", err);
+          const fallbacks = CATEGORY_SUGGESTIONS[originatingCategory].slice(0, 3);
+          setFollowUpQuestions(fallbacks);
+        } finally {
+          if (originatingCategory === activeCategoryRef.current) {
+            setQueryStage(null);
+            setIsQuerying(false);
+          }
         }
       }
     } catch (err: any) {
@@ -646,7 +657,10 @@ const Index = () => {
         setIsSummarizing(false);
         return;
       }
-      const summaryCount = (originatingCategory === "data" || originatingCategory === "code" || originatingCategory === "all") ? 15 : 8;
+      const isOllama = settings.model.startsWith("ollama-");
+      const summaryCount = isOllama
+        ? (originatingCategory === "data" || originatingCategory === "code" || originatingCategory === "all" ? 6 : 4)
+        : (originatingCategory === "data" || originatingCategory === "code" || originatingCategory === "all" ? 15 : 8);
       const passages = getRepresentativePassages(validActiveIds, summaryCount);
       if (passages.length === 0) { 
         toast.error("No documents to summarize."); 
