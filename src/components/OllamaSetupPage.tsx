@@ -64,15 +64,39 @@ const STEPS = [
   {
     icon: <Download className="h-6 w-6 text-amber-500" />,
     title: "8. Download AI Brain [PowerShell]",
-    desc: "Open a NEW PowerShell and download ONE AI brain (click a box below):",
+    desc: "Pick ONE model from the performance & size tier list below (click a card to copy its command):",
     models: [
-      { name: "Llama 3.2 1B (Fastest on CPU)", code: "ollama pull llama3.2:1b" },
-      { name: "Qwen 2.5 1.5B (Very Fast on CPU)", code: "ollama pull qwen2.5:1.5b" },
-      { name: "Llama 3.2 3B (Fast & Balanced)", code: "ollama pull llama3.2" },
-      { name: "Gemma 2 2B (Light)", code: "ollama pull gemma2:2b" },
-      { name: "Mistral 7B (Accurate, heavier)", code: "ollama pull mistral" }
+      {
+        name: "Qwen 2.5 (1.5B)",
+        tier: "S-Tier · Best Overall",
+        size: "~1.1 GB",
+        perf: "Fastest value · Best accuracy-per-GB & JSON",
+        code: "ollama pull qwen2.5:1.5b",
+        recommended: true
+      },
+      {
+        name: "Llama 3.2 (1B)",
+        tier: "S-Tier Speed · Fastest",
+        size: "~1.3 GB",
+        perf: "Quickest CPU replies · 128K context",
+        code: "ollama pull llama3.2:1b"
+      },
+      {
+        name: "Llama 3.2 (3B)",
+        tier: "A-Tier · Balanced",
+        size: "~2.0 GB",
+        perf: "Stronger reasoning · Good on 8GB+ RAM",
+        code: "ollama pull llama3.2"
+      },
+      {
+        name: "Mistral 7B",
+        tier: "B-Tier Speed · Detailed",
+        size: "~4.1 GB",
+        perf: "Most detailed · Dedicated GPU recommended",
+        code: "ollama pull mistral"
+      }
     ],
-    tip: "You only need one. Wait for it to reach 100%!"
+    tip: "Tier list: S = Instant/Fast on CPU (~1.1–1.3 GB) · A = Balanced (~2 GB) · B = Heavy/Detailed (~4.1 GB). You only need one!"
   },
   {
     icon: <Zap className="h-6 w-6 text-amber-500" />,
@@ -145,7 +169,7 @@ export function OllamaSetupPage({ onClose, onConnected }: OllamaSetupPageProps) 
       setOllamaHost(cleanHost);
       setHostInput(cleanHost);
 
-      const knownIds = ["llama3.2:1b", "qwen2.5:1.5b", "llama3.2", "qwen2.5:3b", "gemma2:2b", "mistral", "llama3", "qwen2.5", "gemma2"];
+      const knownIds = ["qwen2.5:1.5b", "llama3.2:1b", "llama3.2", "mistral"];
       const installedNames: string[] = data.models.map((m: any) => String(m.name || ""));
       const matchedBase = knownIds.find((id) => installedNames.some((n) => n === id || n.startsWith(`${id}:`)));
       const detectedModelId = matchedBase ? `ollama-${matchedBase}` : undefined;
@@ -227,18 +251,43 @@ export function OllamaSetupPage({ onClose, onConnected }: OllamaSetupPageProps) 
             )}
 
             {(step as any).models && (
-              <div className="w-full flex flex-col gap-3">
+              <div className="w-full flex flex-col gap-3 text-left">
+                <div className="flex items-center justify-between px-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                  <span>Performance & Size Tier List</span>
+                  <span>Click to copy install command</span>
+                </div>
                 {(step as any).models.map((m: any, i: number) => (
                   <div 
                     key={i}
                     onClick={() => copyToClipboard(m.code)}
-                    className="w-full bg-black/40 border border-white/5 rounded-2xl p-5 group cursor-pointer hover:border-amber-500/30 hover:bg-black/60 transition-all"
+                    className={`w-full rounded-2xl p-4 group cursor-pointer transition-all border ${
+                      m.recommended
+                        ? "bg-amber-500/10 border-amber-500/40 hover:bg-amber-500/15"
+                        : "bg-black/40 border-white/10 hover:border-amber-500/30 hover:bg-black/60"
+                    }`}
                   >
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">{m.name}</span>
-                      <Download className="h-3.5 w-3.5 text-muted-foreground group-hover:text-amber-500 transition-colors" />
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-foreground">{m.name}</span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          m.tier.startsWith("S-Tier")
+                            ? "bg-emerald-500/20 text-emerald-400"
+                            : m.tier.startsWith("A-Tier")
+                              ? "bg-blue-500/20 text-blue-400"
+                              : "bg-amber-500/20 text-amber-400"
+                        }`}>
+                          {m.tier}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono font-semibold text-foreground/80 bg-white/5 px-2 py-0.5 rounded-md border border-white/10">
+                          {m.size}
+                        </span>
+                        <Download className="h-3.5 w-3.5 text-muted-foreground group-hover:text-amber-500 transition-colors" />
+                      </div>
                     </div>
-                    <code className="text-sm font-mono text-amber-500/90 group-hover:text-amber-500 transition-colors">{m.code}</code>
+                    <p className="text-xs text-muted-foreground mb-2">{m.perf}</p>
+                    <code className="text-xs font-mono text-amber-500/90 group-hover:text-amber-400 transition-colors">{m.code}</code>
                   </div>
                 ))}
               </div>

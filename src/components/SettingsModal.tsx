@@ -26,15 +26,10 @@ export const CLOUD_MODELS = [
 ];
 
 export const OLLAMA_MODELS = [
-  { id: "ollama-llama3.2:1b", label: "Llama 3.2 (1B)",  pull: "llama3.2:1b" },
-  { id: "ollama-qwen2.5:1.5b",label: "Qwen 2.5 (1.5B)", pull: "qwen2.5:1.5b"},
-  { id: "ollama-llama3.2",    label: "Llama 3.2 (3B)",  pull: "llama3.2"    },
-  { id: "ollama-qwen2.5:3b",  label: "Qwen 2.5 (3B)",   pull: "qwen2.5:3b"  },
-  { id: "ollama-gemma2:2b",   label: "Gemma 2 (2B)",    pull: "gemma2:2b"   },
-  { id: "ollama-mistral",     label: "Mistral 7B",      pull: "mistral"     },
-  { id: "ollama-llama3",      label: "Llama 3 (8B)",    pull: "llama3"      },
-  { id: "ollama-qwen2.5",     label: "Qwen 2.5 (7B)",   pull: "qwen2.5"     },
-  { id: "ollama-gemma2",      label: "Gemma 2 (9B)",    pull: "gemma2"      },
+  { id: "ollama-llama3.2:1b",  label: "Llama 3.2 (1B)",  pull: "llama3.2:1b",  size: "~1.3 GB", tier: "Fastest"      },
+  { id: "ollama-qwen2.5:1.5b", label: "Qwen 2.5 (1.5B)", pull: "qwen2.5:1.5b", size: "~1.1 GB", tier: "Best Overall" },
+  { id: "ollama-llama3.2",     label: "Llama 3.2 (3B)",  pull: "llama3.2",     size: "~2.0 GB", tier: "Balanced"     },
+  { id: "ollama-mistral",      label: "Mistral 7B",      pull: "mistral",      size: "~4.1 GB", tier: "Detailed"     },
 ];
 
 // OLLAMA_STEPS removed in favor of full-page OllamaSetupPage
@@ -284,6 +279,7 @@ export function SettingsModal({ settings, onChange, onKeySet, openPanel, onClose
                       <Server className={`h-5 w-5 ${m.id === settings.model ? "text-amber-500" : "text-muted-foreground"}`} />
                       <div>
                         <p className={`text-sm font-semibold ${m.id === settings.model ? "text-amber-600" : "text-foreground"}`}>{m.label}</p>
+                        <p className="text-[10px] text-amber-500/90 font-medium mt-0.5">{m.tier} · {m.size}</p>
                         <p className="text-[10px] text-muted-foreground font-mono mt-0.5">ollama run {m.pull}</p>
                       </div>
                     </button>
@@ -318,7 +314,7 @@ export function SettingsModal({ settings, onChange, onKeySet, openPanel, onClose
                     <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />
                     <div>
                       <p className={`text-sm font-semibold leading-tight ${m.id === settings.model ? "text-amber-600" : "text-foreground"}`}>{m.label}</p>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">Ollama · Local</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Ollama · {m.tier} ({m.size})</p>
                     </div>
                   </button>
                 ))}
