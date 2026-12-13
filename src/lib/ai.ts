@@ -219,7 +219,8 @@ export async function checkGeminiStatus(): Promise<boolean> {
 export async function generateAnswer(
   prompt: string,
   model = DEFAULT_MODEL,
-  temperature = 0.2
+  temperature = 0.2,
+  maxTokens = 768
 ): Promise<string> {
   const tryModel = async (m: string): Promise<string> => {
     if (m.startsWith("gemini-")) {
@@ -250,7 +251,7 @@ export async function generateAnswer(
             prompt,
             stream: false,
             keep_alive: "15m",
-            options: { temperature, num_ctx: 2048, num_predict: 768 },
+            options: { temperature, num_ctx: 2048, num_predict: maxTokens },
           }),
           120000
         );
@@ -314,7 +315,8 @@ export async function generateAnswer(
 export async function* generateAnswerStream(
   prompt: string,
   model: string = "gemma2-9b-it",
-  temperature: number = 0.2
+  temperature: number = 0.2,
+  maxTokens = 768
 ): AsyncGenerator<string, void, unknown> {
   const isGemini = model.startsWith("gemini-");
   const isOllama = model.startsWith("ollama-");
@@ -334,7 +336,7 @@ export async function* generateAnswerStream(
           prompt: prompt,
           stream: true,
           keep_alive: "15m",
-          options: { temperature, num_ctx: 2048, num_predict: 768 },
+          options: { temperature, num_ctx: 2048, num_predict: maxTokens },
         }),
         60000
       );

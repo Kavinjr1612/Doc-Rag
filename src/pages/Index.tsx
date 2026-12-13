@@ -434,8 +434,9 @@ const Index = () => {
             const passages = getRepresentativePassages(activeArray, 8);
             if (passages.length > 0) {
               const summaryPrompt = buildSummaryPrompt(passages.join("\n\n---\n\n"), settings.answerLength as AnswerLength, activeCategory);
+              const maxSummaryTokens = settings.answerLength === "short" ? 220 : settings.answerLength === "detailed" ? 768 : 450;
               let streamedSummary = "";
-              for await (const chunk of generateAnswerStream(summaryPrompt, settings.model, settings.temperature)) {
+              for await (const chunk of generateAnswerStream(summaryPrompt, settings.model, settings.temperature, maxSummaryTokens)) {
                 streamedSummary += chunk;
                 setSummary(stripEmojis(streamedSummary));
               }
@@ -556,8 +557,9 @@ const Index = () => {
       setIsStreaming(true);
 
       // Stream the answer word-by-word
+      const maxAnswerTokens = settings.answerLength === "short" ? 200 : settings.answerLength === "detailed" ? 768 : 450;
       let fullAnswer = "";
-      for await (const chunk of generateAnswerStream(prompt, settings.model, settings.temperature)) {
+      for await (const chunk of generateAnswerStream(prompt, settings.model, settings.temperature, maxAnswerTokens)) {
         if (abortRef.current || originatingCategory !== activeCategoryRef.current) break;
         fullAnswer += chunk;
         setAnswer(fullAnswer);
@@ -668,8 +670,9 @@ const Index = () => {
         return; 
       }
       const summaryPrompt = buildSummaryPrompt(passages.join("\n\n---\n\n"), settings.answerLength as AnswerLength, originatingCategory);
+      const maxSummaryTokens = settings.answerLength === "short" ? 220 : settings.answerLength === "detailed" ? 768 : 450;
       let fullSummary = "";
-      for await (const chunk of generateAnswerStream(summaryPrompt, settings.model, settings.temperature)) {
+      for await (const chunk of generateAnswerStream(summaryPrompt, settings.model, settings.temperature, maxSummaryTokens)) {
         if (originatingCategory !== activeCategoryRef.current) break;
         fullSummary += chunk;
         setSummary(stripEmojis(fullSummary));
