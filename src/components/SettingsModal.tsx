@@ -247,7 +247,7 @@ export function SettingsModal({ settings, onChange, onKeySet, openPanel, onClose
                           <Button size="sm" variant="outline" className="text-[10px] h-6 px-2" 
                             onClick={() => { setOllamaHostInput(getOllamaHost()); setIsEditingHost(false); }}>Cancel</Button>
                           <Button size="sm" className="text-[10px] h-6 px-3" 
-                            onClick={() => { setOllamaHost(ollamaHost.trim()); setIsEditingHost(false); onKeySet(); }}>Connect</Button>
+                            onClick={() => { setOllamaHost(ollamaHost); setOllamaHostInput(getOllamaHost()); setIsEditingHost(false); onKeySet(); }}>Connect</Button>
                         </div>
                       )}
                    </div>
@@ -303,6 +303,17 @@ export function SettingsModal({ settings, onChange, onKeySet, openPanel, onClose
                     <div>
                       <p className={`text-sm font-semibold leading-tight ${m.id === settings.model ? "text-primary" : "text-foreground"}`}>{m.label}</p>
                       <p className="text-[10px] text-muted-foreground mt-0.5">{m.provider} · {m.badge}</p>
+                    </div>
+                  </button>
+                ))}
+                {OLLAMA_MODELS.map(m => (
+                  <button key={m.id} onClick={() => onChange({ ...settings, model: m.id })}
+                    className={`flex flex-col gap-2 p-3.5 rounded-xl border text-left transition-all ${
+                      m.id === settings.model ? "border-amber-500 bg-amber-500/10 shadow-sm" : "border-border/60 bg-background/50 hover:border-amber-400/40 hover:bg-amber-500/5"}`}>
+                    <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                    <div>
+                      <p className={`text-sm font-semibold leading-tight ${m.id === settings.model ? "text-amber-600" : "text-foreground"}`}>{m.label}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Ollama · Local</p>
                     </div>
                   </button>
                 ))}

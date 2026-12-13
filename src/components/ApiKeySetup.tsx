@@ -274,8 +274,8 @@ export function ApiKeySetup({ onKeySet, isConnected }: ApiKeySetupProps) {
                 <div className="bg-background/50 p-2 rounded border border-amber-500/10 space-y-1.5">
                   <p className="font-semibold text-foreground">How to use Ollama here (3 steps):</p>
                   <ol className="list-decimal list-inside space-y-1">
-                    <li>Run <code className="bg-muted px-1 rounded">ngrok http 11434</code> on your machine</li>
-                    <li>Copy the <code className="text-primary font-bold">https://</code> address it gives you</li>
+                    <li>Run <code className="bg-muted px-1 rounded">ngrok http 11434 --host-header="localhost:11434"</code> on your machine</li>
+                    <li>Copy the <code className="text-primary font-bold">https://</code> address it gives you (and open it once in a tab to click "Visit Site" if prompted)</li>
                     <li>Paste it into the <strong>"Ollama Host"</strong> field above and Save</li>
                   </ol>
                 </div>

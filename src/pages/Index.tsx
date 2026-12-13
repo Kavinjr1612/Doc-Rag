@@ -440,7 +440,9 @@ const Index = () => {
               setSummary(result);
               toast.success("Summary generated automatically");
             }
-          } catch { /* non-fatal */ } finally { setIsSummarizing(false); }
+          } catch (err: any) {
+            toast.error(err?.message || "Auto-summary failed");
+          } finally { setIsSummarizing(false); }
         }
       } else {
         toast.error(`Processing failed: ${doc.error_message}`);
@@ -519,7 +521,7 @@ const Index = () => {
       const effectiveTopK = originatingCategory === "data" ? 20 : settings.topK;
       let matchedChunks = await searchChunks(q, effectiveTopK, settings.threshold, activeArray);
       
-      if (matchedChunks.length === 0 && (originatingCategory === "code" || originatingCategory === "data")) {
+      if (matchedChunks.length === 0) {
         matchedChunks = await searchChunks(q, settings.topK, -1, activeArray);
       }
 
@@ -636,13 +638,15 @@ const Index = () => {
     setIsSummarizing(true);
     setSummary("");
     try {
-      if (activeDocIds.size === 0) {
+      const currentCategoryDocs = documents.filter(d => originatingCategory === "all" || d.category === originatingCategory);
+      const validActiveIds = Array.from(activeDocIds).filter(id => currentCategoryDocs.some(d => d.id === id));
+      if (validActiveIds.length === 0) {
         toast.error("Please select at least one document to summarize.");
         setIsSummarizing(false);
         return;
       }
       const summaryCount = (originatingCategory === "data" || originatingCategory === "code" || originatingCategory === "all") ? 15 : 8;
-      const passages = getRepresentativePassages(Array.from(activeDocIds), summaryCount);
+      const passages = getRepresentativePassages(validActiveIds, summaryCount);
       if (passages.length === 0) { 
         toast.error("No documents to summarize."); 
         setIsSummarizing(false);
@@ -1394,7 +1398,14 @@ const Index = () => {
       )}
 
       {showSetupWizard && (
-        <OllamaSetupPage onClose={() => setShowSetupWizard(false)} />
+        <OllamaSetupPage
+          onClose={() => setShowSetupWizard(false)}
+          onConnected={(detectedModelId) => {
+            if (detectedModelId) {
+              setSettings((s) => ({ ...s, model: detectedModelId }));
+            }
+          }}
+        />
       )}
 
       {viewerSource && (

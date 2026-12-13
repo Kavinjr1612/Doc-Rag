@@ -5,11 +5,12 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getOllamaHost, setOllamaHost } from "@/lib/ai";
+import { getOllamaHost, setOllamaHost, normalizeOllamaHost } from "@/lib/ai";
 import { toast } from "sonner";
 
 interface OllamaSetupPageProps {
   onClose: () => void;
+  onConnected?: (detectedModelId?: string) => void;
 }
 
 const STEPS = [
@@ -57,8 +58,8 @@ const STEPS = [
     icon: <Globe className="h-6 w-6 text-amber-500" />,
     title: "7. Start Bridge [PowerShell]",
     desc: "Paste this into PowerShell to create a secure bridge between this site and your AI:",
-    code: `ngrok http 11434`,
-    tip: "Keep this window open while researching!"
+    code: `ngrok http 11434 --host-header="localhost:11434"`,
+    tip: "The --host-header flag prevents Ollama 403 Forbidden errors. Keep this window open!"
   },
   {
     icon: <Download className="h-6 w-6 text-amber-500" />,
@@ -86,7 +87,7 @@ const STEPS = [
   }
 ];
 
-export function OllamaSetupPage({ onClose }: OllamaSetupPageProps) {
+export function OllamaSetupPage({ onClose, onConnected }: OllamaSetupPageProps) {
   const [currentStep, setCurrentStep] = useState(0);
   const [hostInput, setHostInput] = useState(getOllamaHost());
   const [isTesting, setIsTesting] = useState(false);
@@ -100,23 +101,63 @@ export function OllamaSetupPage({ onClose }: OllamaSetupPageProps) {
   const step = STEPS[currentStep];
 
   const handleTestConnection = async () => {
+    const cleanHost = normalizeOllamaHost(hostInput);
+    if (!cleanHost) return;
     setIsTesting(true);
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-      
-      const res = await fetch(`${hostInput.trim()}/api/tags`, { signal: controller.signal });
-      clearTimeout(timeoutId);
-      
-      if (res.ok) {
-        setOllamaHost(hostInput.trim());
-        toast.success("Connection successful! You are ready to go.");
-        setCurrentStep(STEPS.length - 1); // Jump to success
-      } else {
-        toast.error("Connected to link, but Ollama didn't respond correctly.");
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+      let res: Response;
+      try {
+        res = await fetch(`${cleanHost}/api/tags`, {
+          headers: cleanHost.includes("ngrok") ? { "ngrok-skip-browser-warning": "true" } : undefined,
+          signal: controller.signal,
+        });
+      } catch {
+        // Fallback without custom header in case Ollama's CORS preflight rejects ngrok-skip-browser-warning
+        res = await fetch(`${cleanHost}/api/tags`, { signal: controller.signal });
       }
-    } catch (e) {
-      toast.error("Could not connect. Ensure Ngrok is running and you copied the link correctly.");
+      clearTimeout(timeoutId);
+
+      const contentType = res.headers.get("content-type") || "";
+      if (contentType.includes("text/html")) {
+        toast.error("Ngrok returned its HTML warning page. Open your ngrok URL in a new tab and click 'Visit Site', then try again.");
+        return;
+      }
+
+      if (!res.ok) {
+        if (res.status === 403) {
+          toast.error('Ollama returned 403 Forbidden. Restart ngrok with: ngrok http 11434 --host-header="localhost:11434"');
+        } else {
+          toast.error(`Connected to link, but Ollama returned HTTP ${res.status}.`);
+        }
+        return;
+      }
+
+      const data = await res.json().catch(() => null);
+      if (!data || !Array.isArray(data.models)) {
+        toast.error("Link did not return valid Ollama model data.");
+        return;
+      }
+
+      setOllamaHost(cleanHost);
+      setHostInput(cleanHost);
+
+      const knownIds = ["mistral", "llama3", "qwen2.5", "gemma2"];
+      const installedNames: string[] = data.models.map((m: any) => String(m.name || ""));
+      const matchedBase = knownIds.find((id) => installedNames.some((n) => n === id || n.startsWith(`${id}:`)));
+      const detectedModelId = matchedBase ? `ollama-${matchedBase}` : undefined;
+
+      onConnected?.(detectedModelId);
+      toast.success(
+        installedNames.length > 0
+          ? `Connected! Found ${installedNames.length} model(s): ${installedNames.slice(0, 3).join(", ")}`
+          : "Connected to Ollama! Pull a model (e.g. ollama pull mistral) to start."
+      );
+      setCurrentStep(STEPS.length - 1);
+    } catch {
+      toast.error('Could not connect. Check that Ollama is running with OLLAMA_ORIGINS="*" and ngrok is started with --host-header="localhost:11434".');
     } finally {
       setIsTesting(false);
     }

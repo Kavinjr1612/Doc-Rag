@@ -60,9 +60,63 @@ export function hasRequiredKey(model: string): boolean {
 }
 
 const OLLAMA_HOST_STORAGE = "ollama_host";
-export const getOllamaHost = () => localStorage.getItem(OLLAMA_HOST_STORAGE) || "http://localhost:11434";
-export const setOllamaHost = (host: string) => localStorage.setItem(OLLAMA_HOST_STORAGE, host);
+export const normalizeOllamaHost = (host: string) => host.trim().replace(/\/+$/, "");
+export const getOllamaHost = () => normalizeOllamaHost(localStorage.getItem(OLLAMA_HOST_STORAGE) || "http://localhost:11434") || "http://localhost:11434";
+export const setOllamaHost = (host: string) => localStorage.setItem(OLLAMA_HOST_STORAGE, normalizeOllamaHost(host) || "http://localhost:11434");
 export const clearOllamaHost = () => localStorage.removeItem(OLLAMA_HOST_STORAGE);
+
+function buildOllamaNetworkError(host: string, err: unknown): Error {
+  const isHttpsPage = typeof window !== "undefined" && window.location.protocol === "https:";
+  const isHttpHost = host.startsWith("http://");
+  const baseDetail = err instanceof Error ? err.message : String(err);
+
+  if (isHttpsPage && isHttpHost) {
+    return new Error(`Blocked insecure Ollama URL (${host}) on HTTPS page. Use your HTTPS ngrok URL or run the app locally. (${baseDetail})`);
+  }
+  return new Error(`Failed to reach Ollama at ${host}. Ensure Ollama is running with OLLAMA_ORIGINS="*" and ngrok is started with: ngrok http 11434 --host-header="localhost:11434". (${baseDetail})`);
+}
+
+async function fetchOllamaWithNgrokFallback(url: string, host: string, body: string): Promise<Response> {
+  if (host.includes("ngrok")) {
+    try {
+      return await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "ngrok-skip-browser-warning": "true",
+        },
+        body,
+      });
+    } catch {
+      // Fallback without custom header if Ollama's CORS preflight rejects ngrok-skip-browser-warning
+    }
+  }
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+  });
+}
+
+async function ensureOllamaHttpOk(res: Response, host: string, ollamaModel: string): Promise<void> {
+  const contentType = res.headers.get("content-type") || "";
+  if (contentType.includes("text/html")) {
+    throw new Error(
+      `Ngrok at ${host} returned its HTML browser-warning page instead of Ollama JSON. Open ${host} in a browser tab, click "Visit Site", and retry.`
+    );
+  }
+
+  if (!res.ok) {
+    const bodyText = await res.text().catch(() => "");
+    if (res.status === 403) {
+      throw new Error(`Ollama rejected the request (403 Forbidden) at ${host}. Set OLLAMA_ORIGINS="*" and start ngrok with: ngrok http 11434 --host-header="localhost:11434".`);
+    }
+    if (res.status === 404 || (res.status === 500 && bodyText.toLowerCase().includes("not found"))) {
+      throw new Error(`Ollama error (${res.status}): Model "${ollamaModel}" not found. Run: ollama pull ${ollamaModel}`);
+    }
+    throw new Error(`Ollama error (${res.status}) at ${host}: ${bodyText || res.statusText}`);
+  }
+}
 
 // ─── Embedding (runs entirely in the browser via transformers.js) ────────────
 let worker: Worker | null = null;
@@ -87,6 +141,21 @@ function getWorker() {
         resolves.delete(data.id);
         rejects.delete(data.id);
       }
+    });
+    const failAll = (msg: string) => {
+      embeddingModelStatus = "error";
+      for (const [id, reject] of rejects.entries()) {
+        reject(new Error(msg));
+        resolves.delete(id);
+        rejects.delete(id);
+      }
+      worker = null;
+    };
+    worker.addEventListener("error", (err) => {
+      failAll(`Embedding worker failed: ${err.message || "Unknown worker error"}`);
+    });
+    worker.addEventListener("messageerror", () => {
+      failAll("Embedding worker received an unreadable message.");
     });
   }
   return worker;
@@ -155,27 +224,25 @@ export async function generateAnswer(
     } else if (m.startsWith("ollama-")) {
       const ollamaModel = m.replace("ollama-", "");
       const host = getOllamaHost();
+      let res: Response;
       try {
-        const res = await fetch(`${host}/api/generate`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: ollamaModel,
-            prompt,
-            stream: false
-          }),
-        });
-        if (!res.ok) throw new Error(`Ollama error: ${res.statusText}`);
-        const data = await res.json();
-        return data.response ?? "";
-      } catch (e: any) {
-        // If the app is deployed on HTTPS, browsers block calls to HTTP localhost (Mixed Content/CORS).
-        const isHttps = window.location.protocol === "https:";
-        let msg = `Failed to connect to Ollama (localhost:11434).`;
-        if (isHttps) msg += " Browsers often block local connections on HTTPS sites. Try using a local development server or configure Ollama for cross-origin access.";
-        else msg += " Ensure Ollama is running and OLLAMA_ORIGINS=\"*\" is set.";
-        throw new Error(`${msg} Error: ${e.message}`);
+        res = await fetchOllamaWithNgrokFallback(
+          `${host}/api/generate`,
+          host,
+          JSON.stringify({ model: ollamaModel, prompt, stream: false })
+        );
+      } catch (e: unknown) {
+        throw buildOllamaNetworkError(host, e);
       }
+
+      await ensureOllamaHttpOk(res, host, ollamaModel);
+      const rawText = await res.text();
+      if (rawText.trimStart().startsWith("<")) {
+        throw new Error(`Ngrok at ${host} returned HTML instead of JSON. Open ${host} in a browser tab, click "Visit Site", and retry.`);
+      }
+      const data = JSON.parse(rawText);
+      if (data.error) throw new Error(`Ollama error: ${data.error}`);
+      return data.response ?? "";
     } else {
       // Groq
       const key = getGroqApiKey();
@@ -231,53 +298,67 @@ export async function* generateAnswerStream(
   if (isOllama) {
     const ollamaModel = model.replace("ollama-", "");
     const host = getOllamaHost();
-    const response = await fetch(`${host}/api/generate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: ollamaModel,
-        prompt: prompt,
-        stream: true
-      })
-      }).catch((e) => {
-      const isHttps = window.location.protocol === "https:";
-      let msg = `Failed to connect to Ollama (localhost:11434).`;
-      if (isHttps) msg += " Browsers often block local connections on HTTPS sites. Try using a local development server or configure Ollama for cross-origin access.";
-      else msg += " Ensure Ollama is running and OLLAMA_ORIGINS=\"*\" is set.";
-      throw new Error(`${msg} Error: ${e.message}`);
-    });
-
-    if (!response.ok) {
-      if (response.status === 500) {
-        throw new Error(`Ollama error (500): The model is not downloaded on your machine yet. Run: ollama pull ${ollamaModel}`);
-      } else if (response.status === 404) {
-        throw new Error(`Ollama error (404): Model "${ollamaModel}" not found. Run: ollama pull ${ollamaModel}`);
-      }
-      throw new Error(`Ollama error (${response.status}): Ensure OLLAMA_ORIGINS="*" is set and Ollama is running.`);
+    let response: Response;
+    try {
+      response = await fetchOllamaWithNgrokFallback(
+        `${host}/api/generate`,
+        host,
+        JSON.stringify({ model: ollamaModel, prompt, stream: true })
+      );
+    } catch (e: unknown) {
+      throw buildOllamaNetworkError(host, e);
     }
 
-    if (!response.body) throw new Error("No response body");
+    await ensureOllamaHttpOk(response, host, ollamaModel);
+    if (!response.body) throw new Error("No response body from Ollama.");
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let yieldedAny = false;
 
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
 
-      const chunkText = decoder.decode(value, { stream: true });
-      const lines = chunkText.split("\n").filter(l => l.trim().length > 0);
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
 
       for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        if (trimmed.startsWith("<")) {
+          throw new Error(`Ngrok at ${host} returned HTML instead of Ollama stream. Open ${host} in a browser tab, click "Visit Site", and retry.`);
+        }
         try {
-          const json = JSON.parse(line);
+          const json = JSON.parse(trimmed);
+          if (json.error) throw new Error(`Ollama error: ${json.error}`);
           if (json.response) {
+            yieldedAny = true;
             yield json.response;
           }
         } catch (e) {
-          // ignore split chunk parse errors
+          if (e instanceof Error && e.message.startsWith("Ollama error:")) throw e;
         }
       }
+    }
+
+    if (buffer.trim()) {
+      try {
+        const json = JSON.parse(buffer.trim());
+        if (json.error) throw new Error(`Ollama error: ${json.error}`);
+        if (json.response) {
+          yieldedAny = true;
+          yield json.response;
+        }
+      } catch (e) {
+        if (e instanceof Error && e.message.startsWith("Ollama error:")) throw e;
+      }
+    }
+
+    if (!yieldedAny) {
+      throw new Error(`Ollama (${ollamaModel}) returned an empty response. Check that the model is pulled and Ollama is reachable at ${host}.`);
     }
     return;
   }

@@ -235,7 +235,7 @@ export function Sidebar({
             )}
             <div className="px-2 space-y-px">
                 {documents
-                  .filter((d) => d.category === activeCategory)
+                  .filter((d) => activeCategory === "all" || d.category === activeCategory)
                   .map((doc) => (
                   <div
                     key={doc.id}
